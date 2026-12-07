@@ -70,8 +70,13 @@ function fly(st) {
     st.log.push('CETUS OPENS ITS WATERS. 6 CALVES SAFE. THE POD IS HOME.');
   }
   if (leg.to === 'SPOUT' && !st.current) {
-    st.current = true;
+    // The scan finds the current at SPOUT — and the current re-prices every
+    // leg, including the one just flown: the leg that cost 14 costs 10, so
+    // the current carries the last stretch back (+4). This is what makes
+    // the live win path land on the staged numbers (FUEL 43 -> 31 -> 9).
+    st.current = true; st.fuel += 4;
     st.log.push('SONG-CURRENT FOUND at SPOUT — ALL LEGS -4 FUEL.');
+    st.log.push('The current carries the last leg: FUEL +4 back.');
   }
 }
 
@@ -90,7 +95,9 @@ function cut(st) {
 }
 
 function dive(st) {
-  if (st.at === 'HADAL' && st.songs < 2) {
+  // The HADAL trench opens off KRILL: the staged dive follows the KRILL leg,
+  // so the dive is available from KRILL as well as from HADAL itself.
+  if ((st.at === 'HADAL' || st.at === 'KRILL') && st.songs < 2) {
     st.mode = 'dive'; st.hull -= 12; st.songs = 2; st.calves += 1; st.pod += 1;
     st.log.push('DIVE 1,900m — ELDER SONG 2 RECOVERED. A calf found in the dark.');
     setTimeout(() => { st.mode = 'map'; }, 2000);

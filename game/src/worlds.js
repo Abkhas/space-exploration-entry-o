@@ -14,16 +14,17 @@ export const WORLDS = [
 ];
 
 // Ten priced legs. Base cost is what the leg costs without the current;
-// with the SPOUT song-current every leg costs 4 less. Total base 122.
+// with the SPOUT song-current every leg costs 4 less. Total base 126;
+// with the current 86 vs tank 64. The dilemma legs are 14 + 16 + 26 = 56.
 export const LEGS = [
-  { n: 1,  from: 'ABYSS EDGE', to: 'SPOUT',   base: 13 },
-  { n: 2,  from: 'SPOUT',      to: 'KRILL',   base: 15 },
+  { n: 1,  from: 'ABYSS EDGE', to: 'SPOUT',   base: 14 },
+  { n: 2,  from: 'SPOUT',      to: 'KRILL',   base: 16 },
   { n: 3,  from: 'KRILL',      to: 'HADAL',   base: 11 },
   { n: 4,  from: 'HADAL',      to: 'PELAGIC', base: 9 },
   { n: 5,  from: 'PELAGIC',    to: 'LAGOON',  base: 12 },
   { n: 6,  from: 'LAGOON',     to: 'NARROW',  base: 14 },
   { n: 7,  from: 'NARROW',     to: 'FLOE',    base: 10 },
-  { n: 8,  from: 'FLOE',       to: 'CETUS',   base: 24 },
+  { n: 8,  from: 'FLOE',       to: 'CETUS',   base: 26 },
   { n: 9,  from: 'HADAL',      to: 'DIVE',    base: 6,  detour: true },
   { n: 10, from: 'LAGOON',     to: 'SONG',    base: 8,  detour: true },
 ];
@@ -35,10 +36,13 @@ export function routeTotal(current) {
 }
 
 // The Harpoon Fleet's net across NARROW: three lines, cut one at a time (E).
-// Cutting all three pays a new escort contract.
+// Cutting all three pays a new escort contract. The labels are the live
+// status: at the scan (shot 2) no line is cut yet, so all three read
+// HOLDING — the v1 labels said CUT on lines 1-2 while the board showed
+// none cut and the log said 2/3 still up, three different answers.
 export const NET = {
   title: 'HARPOON NET — NARROW',
-  lines: ['LINE 1 — CUT', 'LINE 2 — CUT', 'LINE 3 — HOLDING [E]'],
+  lines: ['LINE 1 — HOLDING', 'LINE 2 — HOLDING', 'LINE 3 — HOLDING [E]'],
   pay: 'ALL 3 CUT PAYS A NEW ESCORT CONTRACT',
   clock: 'FLEET 2 DAYS BEHIND — NET CLOSES IN 03:12',
 };

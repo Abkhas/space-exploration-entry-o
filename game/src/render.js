@@ -1,8 +1,9 @@
-// THE LEVIATHAN ROAD — canvas renderer. One 1280x720 frame per shot, drawn
+// THE LEVIATHAN ROAD v2 — canvas renderer. One 1280x720 frame per shot, drawn
 // from the reconciled state in state.js, so the four screenshots agree.
 // Deep-sea space: dark teal-navy, shaded sphere worlds, song-ringed whales.
 import { WORLDS, LEGS, NET, SONGS, legCost, routeTotal } from './worlds.js';
 import { DILEMMA } from './state.js';
+import { quietWallX, quietTaken, quietTakenNote, drawQuiet } from './quiet.js';
 
 export const W = 1280, H = 720;
 const FONT = '"ui-monospace", Menlo, Consolas, monospace';
@@ -63,10 +64,16 @@ function wrapText(ctx, s, x, y, maxW, size = 13, color = '#d7f2f2', lh = 18) {
 }
 
 // A shaded sphere world: lit from the upper left, bands, ring for CETUS.
+// opts.taken greys the world out and crosses it (a world THE QUIET took);
+// opts.note replaces the note: a string swaps the text, null hides it,
+// {x, y, align} moves it (the SONG-CURRENT HERE label used to sit behind
+// a whale — it now clears it).
 function drawWorld(ctx, w, opts = {}) {
   const { x, y, r } = w;
+  const taken = !!opts.taken;
+  const color = taken ? '#5a5a5a' : w.color;
   const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.45, r * 0.1, x, y, r);
-  g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, w.color); g.addColorStop(1, '#04121f');
+  g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, color); g.addColorStop(1, '#04121f');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   // bands
@@ -75,22 +82,32 @@ function drawWorld(ctx, w, opts = {}) {
   ctx.globalAlpha = 0.16; ctx.fillStyle = '#04121f';
   for (let i = -2; i <= 2; i++) ctx.fillRect(x - r, y + i * r * 0.38 - r * 0.07, r * 2, r * 0.14);
   ctx.globalAlpha = 1;
-  // lost world: grey + cross-hatch
-  if (w.kind === 'LOST') {
+  // lost / taken world: grey + cross-hatch
+  if (w.kind === 'LOST' || taken) {
     ctx.strokeStyle = 'rgba(160,160,160,0.5)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x - r * 0.7, y - r * 0.7); ctx.lineTo(x + r * 0.7, y + r * 0.7);
     ctx.moveTo(x + r * 0.7, y - r * 0.7); ctx.lineTo(x - r * 0.7, y + r * 0.7); ctx.stroke();
   }
   ctx.restore();
-  if (w.ring) {
+  if (w.ring && !taken) {
     ctx.strokeStyle = 'rgba(255,214,120,0.75)'; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.ellipse(x, y + r * 0.12, r * 1.55, r * 0.34, -0.18, 0, Math.PI * 2); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,214,120,0.35)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(x, y + r * 0.12, r * 1.75, r * 0.42, -0.18, 0, Math.PI * 2); ctx.stroke();
   }
   if (opts.label !== false) {
-    text(ctx, w.name, x, y - r - 8, 14, w.kind === 'LOST' ? '#9a9a9a' : '#eafcff', true, 'center');
-    if (w.note && opts.note !== false) text(ctx, w.note, x, y + r + 16, 11, '#8fb8c4', false, 'center');
+    text(ctx, w.name, x, y - r - 8, 14, taken ? '#9a9a9a' : '#eafcff', true, 'center');
+    if (opts.note !== null && opts.note !== false) {
+      const noteText = taken ? quietTakenNote(w.name)
+        : (typeof opts.note === 'string' ? opts.note : w.note);
+      if (noteText) {
+        if (opts.note && typeof opts.note === 'object') {
+          text(ctx, noteText, opts.note.x, opts.note.y, 11, '#8fb8c4', false, opts.note.align || 'center');
+        } else {
+          text(ctx, noteText, x, y + r + 16, 11, '#8fb8c4', false, 'center');
+        }
+      }
+    }
   }
 }
 
@@ -135,22 +152,6 @@ export function drawShip(ctx, x, y, angle = -0.5, s = 1) {
   ctx.restore();
 }
 
-// THE QUIET: a dark silence-wall closing from the right edge.
-function drawQuiet(ctx, x0 = 1150) {
-  const g = ctx.createLinearGradient(x0, 0, W, 0);
-  g.addColorStop(0, 'rgba(8,8,12,0)'); g.addColorStop(1, 'rgba(8,8,12,0.94)');
-  ctx.fillStyle = g; ctx.fillRect(x0, 34, W - x0, 652);
-  ctx.fillStyle = 'rgba(140,140,160,0.5)';
-  const rnd = mulberry32(77);
-  for (let y = 40; y < 686; y += 14) {
-    const jx = x0 + rnd() * 26;
-    ctx.fillRect(jx, y, 2, 2);
-  }
-  ctx.save(); ctx.translate(1226, 360); ctx.rotate(-Math.PI / 2);
-  text(ctx, 'THE QUIET', 0, 0, 15, '#b9b9c9', true, 'center');
-  ctx.restore();
-  text(ctx, 'SILENCE SWALLOWS SONG', 1215, 660, 9, '#8a8a9a', false, 'center');
-}
 
 function topBar(ctx, st) {
   ctx.fillStyle = 'rgba(2,10,16,0.9)'; ctx.fillRect(0, 0, W, 34);
@@ -176,8 +177,26 @@ function bottomBar(ctx, st) {
 function logPanel(ctx, x, y, w, h, title, lines) {
   panel(ctx, x, y, w, h);
   text(ctx, title, x + 12, y + 20, 12, '#ffe9a8', true);
-  let yy = y + 42;
-  for (const ln of lines) yy = wrapText(ctx, ln, x + 12, yy, w - 24, 12, '#d7f2f2', 18);
+  // Wrap every entry, then show only the last lines that fit the panel:
+  // the live log grows unbounded as the player flies, and the newest event
+  // must stay visible inside the frame. Staged logs are short enough that
+  // the slice never triggers for them — their frames are unchanged.
+  const all = [];
+  for (const ln of lines) all.push(...wrapLines(ctx, ln, w - 24, 12));
+  const maxLines = Math.floor((h - 42) / 18) + 1;
+  const shown = all.slice(-maxLines);
+  shown.forEach((ln, i) => text(ctx, ln, x + 12, y + 42 + i * 18, 12, '#d7f2f2'));
+}
+function wrapLines(ctx, s, maxW, size = 13) {
+  ctx.font = `${size}px ${FONT}`;
+  const words = s.split(' '); const out = []; let line = '';
+  for (const wd of words) {
+    const test = line ? line + ' ' + wd : wd;
+    if (ctx.measureText(test).width > maxW && line) { out.push(line); line = wd; }
+    else line = test;
+  }
+  if (line) out.push(line);
+  return out;
 }
 
 function dilemmaBox(ctx, x, y, w, h) {
@@ -192,9 +211,11 @@ function dilemmaBox(ctx, x, y, w, h) {
 
 // ---- shared map: worlds + route arcs + ship + whales + the Quiet ----
 function drawMap(ctx, st, focus, hidden = []) {
+  const taken = quietTaken(st);
+  const notes = st.notes || {};
   const shown = WORLDS.filter((w) => !hidden.includes(w.name));
   for (const w of shown) {
-    if (w.name === 'CETUS') drawWorld(ctx, w, { label: true });
+    if (w.name === 'CETUS') drawWorld(ctx, w, { label: true, taken: taken.includes(w.name), note: notes[w.name] });
   }
   // route arcs between the small worlds
   ctx.strokeStyle = 'rgba(120,200,220,0.35)'; ctx.lineWidth = 1.5;
@@ -208,7 +229,7 @@ function drawMap(ctx, st, focus, hidden = []) {
   }
   ctx.setLineDash([]);
   for (const w of shown) {
-    if (w.name !== 'CETUS') drawWorld(ctx, w, { label: true });
+    if (w.name !== 'CETUS') drawWorld(ctx, w, { label: true, taken: taken.includes(w.name), note: notes[w.name] });
   }
   // the pod: three whales riding the route
   drawLeviathan(ctx, 500, 235, 0.8, 1);
@@ -219,22 +240,40 @@ function drawMap(ctx, st, focus, hidden = []) {
     ctx.strokeStyle = 'rgba(255,233,168,0.9)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(focus.x, focus.y, focus.r + 12, 0, Math.PI * 2); ctx.stroke();
   }
-  drawQuiet(ctx);
+  drawQuiet(ctx, quietWallX(st), W);
 }
 
 function routeTable(ctx, x, y, w, st) {
-  const h = 34 + LEGS.length * 21 + 30;
+  // On arrival the Quiet has taken legs 5-7: they strike through as TAKEN,
+  // leg 8 reads FLOWN, and the footer names the loss. This is the ledger
+  // design change (lever A): the taking re-prices the route, not just the map.
+  const arrival = st.mode === 'arrival';
+  const takenLegs = arrival ? [5, 6, 7] : [];
+  const h = 34 + LEGS.length * 21 + 30 + (arrival ? 21 : 0);
   panel(ctx, x, y, w, h);
   text(ctx, 'ROUTE — TEN PRICED LEGS', x + 12, y + 22, 12, '#ffe9a8', true);
   LEGS.forEach((leg, i) => {
     const yy = y + 46 + i * 21;
     const cost = legCost(leg, st.current);
     const label = `${String(leg.n).padStart(2, ' ')}  ${leg.from} -> ${leg.to}${leg.detour ? '  (detour)' : ''}`;
-    text(ctx, label, x + 12, yy, 12, leg.detour ? '#8fb8c4' : '#d7f2f2');
-    text(ctx, `${leg.base}${st.current ? ' -> ' + cost : ''}`, x + w - 12, yy, 12, st.current ? '#2fd8c8' : '#d7f2f2', true, 'right');
+    if (takenLegs.includes(leg.n)) {
+      text(ctx, label, x + 12, yy, 12, '#6a6a72');
+      ctx.font = `12px ${FONT}`;
+      const tw = ctx.measureText(label).width;
+      ctx.strokeStyle = 'rgba(255,107,129,0.85)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x + 12, yy - 4); ctx.lineTo(x + 12 + tw, yy - 4); ctx.stroke();
+      text(ctx, 'TAKEN', x + w - 12, yy, 12, '#ff6b81', true, 'right');
+    } else if (arrival && leg.n === 8) {
+      text(ctx, label, x + 12, yy, 12, '#d7f2f2');
+      text(ctx, `${leg.base} -> ${cost} FLOWN`, x + w - 12, yy, 12, '#2fd8c8', true, 'right');
+    } else {
+      text(ctx, label, x + 12, yy, 12, leg.detour ? '#8fb8c4' : '#d7f2f2');
+      text(ctx, `${leg.base}${st.current ? ' -> ' + cost : ''}`, x + w - 12, yy, 12, st.current ? '#2fd8c8' : '#d7f2f2', true, 'right');
+    }
   });
   const total = routeTotal(st.current);
-  text(ctx, `TOTAL ${total} FUEL vs TANK ${st.fuelMax} — FUEL IS THE DECISION`, x + 12, y + h - 10, 11, '#ff9d5c', true);
+  text(ctx, `TOTAL ${total} FUEL vs TANK ${st.fuelMax} — FUEL IS THE DECISION`, x + 12, y + h - 10 - (arrival ? 21 : 0), 11, '#ff9d5c', true);
+  if (arrival) text(ctx, 'LEGS 5–7 GONE WITH THE QUIET — CETUS IS THE LAST LIT WORLD', x + 12, y + h - 10, 11, '#ff6b81', true);
 }
 
 function netBoard(ctx, x, y, w, st) {
@@ -297,30 +336,61 @@ function shotDive(ctx, st) {
   ctx.fillStyle = '#0d2c48';
   ctx.beginPath(); ctx.moveTo(0, 200); ctx.lineTo(430, 200); ctx.lineTo(330, 686); ctx.lineTo(0, 686); ctx.closePath(); ctx.fill();
   ctx.beginPath(); ctx.moveTo(W, 200); ctx.lineTo(850, 200); ctx.lineTo(950, 686); ctx.lineTo(W, 686); ctx.closePath(); ctx.fill();
-  // bioluminescent motes
+  // song-glyphs carved into the trench walls: the trench is a place, and
+  // the Elder Song lives in its stone, not just in the log.
+  const glyphs = [
+    [120, 150, 22], [200, 260, 18], [90, 380, 20], [180, 480, 16], [120, 600, 22],
+    [1050, 260, 20], [1000, 400, 22], [1100, 520, 18], [1150, 180, 16],
+  ];
+  for (const [gx, gy, gs] of glyphs) {
+    ctx.strokeStyle = 'rgba(47,216,200,0.35)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(gx, gy, gs * 0.9, 0.3, Math.PI * 1.7); ctx.stroke();
+    text(ctx, '♪', gx, gy + gs * 0.35, gs, 'rgba(47,216,200,0.5)', false, 'center');
+  }
+  // bioluminescent motes, denser than v1 (90 -> 150, same seed, same order)
   const rnd = mulberry32(4242);
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 150; i++) {
     const x = 330 + rnd() * 620, y = 60 + rnd() * 600;
     ctx.globalAlpha = 0.3 + rnd() * 0.6;
     ctx.fillStyle = ['#2fd8c8', '#7ae0ff', '#ffe066'][i % 3];
     ctx.beginPath(); ctx.arc(x, y, 1.5 + rnd() * 2, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  // depth ruler (right of the dive log panel)
-  text(ctx, '0m', 515, 80, 11, '#8fb8c4');
+  // depth ruler (right of the dive log panel) — starts above the banner so
+  // the 0m label stays visible; the banner panel covers y56-130.
+  text(ctx, '0m', 515, 48, 11, '#8fb8c4');
   text(ctx, '950m', 515, 360, 11, '#8fb8c4');
   text(ctx, '1,900m', 515, 640, 11, '#8fb8c4', true);
   ctx.strokeStyle = 'rgba(143,184,196,0.4)';
-  ctx.beginPath(); ctx.moveTo(505, 70); ctx.lineTo(505, 650); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(505, 40); ctx.lineTo(505, 650); ctx.stroke();
   // the diving bell + a leviathan calf below
   drawShip(ctx, 640, 330, Math.PI / 2, 1.6);
   ctx.fillStyle = 'rgba(255,233,168,0.25)';
   ctx.beginPath(); ctx.ellipse(640, 330, 130, 90, 0, 0, Math.PI * 2); ctx.fill();
+  // the rescued calf rides the ship's light-beam UP: a second whale
+  // silhouette mid-frame, the escort moment made visible, not just logged.
+  ctx.fillStyle = 'rgba(255,233,168,0.10)';
+  ctx.beginPath(); ctx.moveTo(632, 312); ctx.lineTo(648, 312); ctx.lineTo(668, 192); ctx.lineTo(612, 192); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,233,168,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(632, 312); ctx.lineTo(612, 192); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(648, 312); ctx.lineTo(668, 192); ctx.stroke();
+  drawLeviathan(ctx, 640, 240, 0.34, 1, 0.95);
+  text(ctx, 'THE CALF RIDES THE BEAM UP', 700, 243, 11, '#ffe9a8', true, 'left');
   drawLeviathan(ctx, 640, 560, 0.55, 1, 0.95);
   text(ctx, 'A CALF, HIDING IN THE DARK', 640, 620, 12, '#ffe9a8', true, 'center');
   panel(ctx, 380, 56, 520, 74, 'rgba(3,16,24,0.88)', 'rgba(47,216,200,0.6)');
   text(ctx, 'ELDER SONG 2 RECOVERED — THE TRENCH LULLABY', 640, 86, 15, '#2fd8c8', true, 'center');
   text(ctx, 'THE POD REMEMBERS THE WAY HOME · SONGS 2/3', 640, 110, 12, '#d7f2f2', false, 'center');
+  // pressure / crush gauge: depth is a visible stake, read live from state —
+  // the same gauge the live win path shows, not a staged prop.
+  panel(ctx, 380, 140, 520, 44, 'rgba(3,16,24,0.88)', 'rgba(255,157,92,0.6)');
+  text(ctx, `PRESSURE 1,900m — HULL ${st.hull}% · CRUSH AT 2,400m`, 640, 158, 12, '#ffe9a8', true, 'center');
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(400, 166, 480, 10);
+  const pg = ctx.createLinearGradient(400, 0, 880, 0);
+  pg.addColorStop(0, '#ffb84d'); pg.addColorStop(1, '#ff5c5c');
+  ctx.fillStyle = pg; ctx.fillRect(400, 166, 480 * (1900 / 2400), 10);
+  ctx.strokeStyle = 'rgba(255,92,92,0.9)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(880, 164); ctx.lineTo(880, 178); ctx.stroke();
   logPanel(ctx, 16, 520, 480, 150, 'DIVE LOG', st.log);
   text(ctx, 'HULL 88 -> 76 (-12 PRESSURE) · CALF FOUND · POD 5 -> 6', 16, 500, 12, '#ff9d9d', true);
   topBar(ctx, st); bottomBar(ctx, st);
@@ -328,12 +398,27 @@ function shotDive(ctx, st) {
 
 function shotArrival(ctx, st) {
   bg(ctx);
-  // CETUS again, now with the whole pod home
+  // The Quiet has advanced to x850: the dark strip on the far right edge,
+  // with the wall's label, is the visible proof — LAGOON, NARROW, HADAL and
+  // FLOE are behind it, and the route table strikes their legs through.
+  drawQuiet(ctx, quietWallX(st), W);
+  // CETUS again, now with the whole pod home: seven whales, six calves,
+  // all swimming into the rings — the arrival is a calving-ground tableau.
   drawWorld(ctx, WORLDS.find((w) => w.name === 'CETUS'), { label: true });
   drawLeviathan(ctx, 560, 220, 0.95, 1);
   drawLeviathan(ctx, 660, 320, 0.7, 1, 0.9);
   drawLeviathan(ctx, 480, 430, 0.55, 1, 0.85);
-  drawLeviathan(ctx, 780, 430, 0.42, 1, 0.8);
+  drawLeviathan(ctx, 540, 110, 0.5, 1, 0.9);
+  drawLeviathan(ctx, 620, 520, 0.42, 1, 0.85);
+  drawLeviathan(ctx, 180, 120, 0.45, 1, 0.9);
+  drawLeviathan(ctx, 640, 640, 0.38, 1, 0.85);
+  // six calves, small, in and around the rings
+  drawLeviathan(ctx, 120, 330, 0.26, 1, 0.95);
+  drawLeviathan(ctx, 130, 300, 0.26, -1, 0.95);
+  drawLeviathan(ctx, 470, 280, 0.26, 1, 0.95);
+  drawLeviathan(ctx, 500, 330, 0.26, -1, 0.95);
+  drawLeviathan(ctx, 250, 420, 0.26, 1, 0.95);
+  drawLeviathan(ctx, 430, 470, 0.26, -1, 0.95);
   drawShip(ctx, 700, 300, -0.5, 1.15);
   // small worlds at the edges, the route done (labels only — notes live in the panels)
   for (const [name, dx, dy] of [['SPOUT', 0, 0], ['KRILL', -60, 0], ['PELAGIC', 10, 20]]) {
@@ -346,6 +431,9 @@ function shotArrival(ctx, st) {
   text(ctx, 'PRESS R TO SAIL AGAIN', 920, 148, 12, '#d7f2f2', false, 'center');
   songBoard(ctx, 700, 184, 440, st);
   routeTable(ctx, 700, 322, 440, st);
+  // taller log panel: six lines, and the order is the fix — calves-sheltered
+  // comes before the Quiet-took line. Starts at y520 so CETUS's note
+  // (baseline 504) clears its top edge.
   logPanel(ctx, 16, 520, 480, 150, 'ARRIVAL LOG', st.log);
   topBar(ctx, st); bottomBar(ctx, st);
 }
