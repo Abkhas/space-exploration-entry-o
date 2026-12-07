@@ -70,7 +70,7 @@ function fly(st) {
     st.log.push('CETUS OPENS ITS WATERS. 6 CALVES SAFE. THE POD IS HOME.');
   }
   if (leg.to === 'SPOUT' && !st.current) {
-    // The scan finds the current at SPOUT — and the current re-prices every
+    // Flying into SPOUT finds the current — and the current re-prices every
     // leg, including the one just flown: the leg that cost 14 costs 10, so
     // the current carries the last stretch back (+4). This is what makes
     // the live win path land on the staged numbers (FUEL 43 -> 31 -> 9).
